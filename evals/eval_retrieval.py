@@ -173,8 +173,13 @@ async def run_live_eval(base_url: str, top_k: int = 5) -> dict[SearchMode, dict[
     return summary
 
 
-def _print_table(mode_label: str, summary: dict[SearchMode, dict[str, float]], top_k: int) -> None:
-    print(f"\n=== Retrieval Eval ({mode_label}, 18 golden queries, top_k={top_k}) ===")
+def _print_table(
+    mode_label: str,
+    summary: dict[SearchMode, dict[str, float]],
+    top_k: int,
+    query_count: int,
+) -> None:
+    print(f"\n=== Retrieval Eval ({mode_label}, {query_count} golden queries, top_k={top_k}) ===")
     print(
         f"{'Mode':<10} {'Recall@' + str(top_k):<12} {'MRR@' + str(top_k):<10} "
         f"{'NDCG@' + str(top_k):<10} {'p50 ms':<9} {'p95 ms':<9}"
@@ -203,7 +208,8 @@ def main() -> None:
     else:
         summary = asyncio.run(run_memory_eval(top_k=args.top_k))
 
-    _print_table(mode, summary, args.top_k)
+    query_count = len(_load_golden())
+    _print_table(mode, summary, args.top_k, query_count)
 
     hybrid = summary["hybrid"]
     if hybrid["recall_at_k"] < args.min_recall or hybrid["mrr_at_k"] < args.min_mrr:

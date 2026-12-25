@@ -88,5 +88,35 @@
     "query": "Idempotency-Key deduplicating retried POST requests and dead-letter queue DLQ",
     "relevant_sources": ["redis_idempotency.md", "transactional_outbox.md"],
     "category": "multi"
+  },
+  {
+    "query": "EXPLAIN ANALYZE BUFFERS BRIN partial index INCLUDE covering scan",
+    "relevant_sources": ["postgres_indexing.md"],
+    "category": "exact"
+  },
+  {
+    "query": "How do you prevent poison-pill messages from stalling a Kafka consumer partition?",
+    "relevant_sources": ["kafka_dlq_patterns.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "EVALSHA ZRANGEBYSCORE ZCARD Lua sliding window rate limit 429",
+    "relevant_sources": ["redis_rate_limiting.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Why avoid Starlette BaseHTTPMiddleware when streaming LLM tokens over text/event-stream?",
+    "relevant_sources": ["sse_vs_signalr.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "histogram_quantile 0.95 Prometheus cardinality labels TSDB memory",
+    "relevant_sources": ["otel_prometheus_metrics.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Securing production containers with multi-stage Dockerfiles, non-root USER, and pinned tags",
+    "relevant_sources": ["docker_multistage_security.md"],
+    "category": "semantic"
   }
 ]
