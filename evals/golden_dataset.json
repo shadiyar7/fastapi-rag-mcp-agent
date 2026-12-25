@@ -1,0 +1,92 @@
+[
+  {
+    "query": "CREATE INDEX USING hnsw vector_cosine_ops pgvector",
+    "relevant_sources": ["pgvector_hnsw.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Why combine tsvector full text search with embeddings using Reciprocal Rank Fusion?",
+    "relevant_sources": ["pgvector_hnsw.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "FOR UPDATE SKIP LOCKED outbox_messages Kafka relay",
+    "relevant_sources": ["transactional_outbox.md"],
+    "category": "exact"
+  },
+  {
+    "query": "How do you avoid dual-write bugs when publishing database events to a message broker?",
+    "relevant_sources": ["transactional_outbox.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "TokenBucketRateLimiter Retry-After circuit breaker Polly v8",
+    "relevant_sources": ["polly_resilience.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Preventing duplicate spliced tokens when an SSE stream disconnects mid response",
+    "relevant_sources": ["polly_resilience.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "/health/live vs /health/ready HTTP 503 Service Unavailable",
+    "relevant_sources": ["kubernetes_probes.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Why should container restart checks avoid querying external databases?",
+    "relevant_sources": ["kubernetes_probes.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "MinIO presigned PUT GET URLs multipart upload",
+    "relevant_sources": ["aws_s3_storage.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Rebuilding vector embeddings by replaying archived raw documents from object storage",
+    "relevant_sources": ["aws_s3_storage.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "MCPServer mcp.server.mcpserver @server.tool() stdio",
+    "relevant_sources": ["mcp_protocol.md"],
+    "category": "exact"
+  },
+  {
+    "query": "How do AI agents like Claude Desktop call search_docs and inspect chunk provenance?",
+    "relevant_sources": ["mcp_protocol.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "asyncpg.create_pool lifespan readonly=True transaction",
+    "relevant_sources": ["fastapi_asyncpg.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Defense in depth for executing LLM generated SQL safely against PostgreSQL",
+    "relevant_sources": ["fastapi_asyncpg.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "SET llmgw:idem EX 3600 NX When.NotExists StackExchange.Redis",
+    "relevant_sources": ["redis_idempotency.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Avoid fast worker overwriting Completed status back to Queued in bounded Channel",
+    "relevant_sources": ["redis_idempotency.md"],
+    "category": "semantic"
+  },
+  {
+    "query": "rrf k=60 websearch_to_tsquery ts_rank_cd",
+    "relevant_sources": ["pgvector_hnsw.md"],
+    "category": "exact"
+  },
+  {
+    "query": "Idempotency-Key deduplicating retried POST requests and dead-letter queue DLQ",
+    "relevant_sources": ["redis_idempotency.md", "transactional_outbox.md"],
+    "category": "multi"
+  }
+]
