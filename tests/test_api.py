@@ -108,3 +108,60 @@ async def test_api_key_auth_middleware() -> None:
         )
         assert authed.status_code == 200
         assert authed.headers["X-Tenant-Id"] == "acme"
+
+        bearer_authed = await client.post(
+            "/api/v1/search",
+            json={"query": "anything"},
+            headers={"Authorization": "Bearer tenant-secret-1"},
+        )
+        assert bearer_authed.status_code == 200
+        assert bearer_authed.headers["X-Tenant-Id"] == "acme"
+
+
+async def test_api_sse_query_stream_and_document_delete(test_app) -> None:
+    async with AsyncClient(transport=ASGITransport(app=test_app), base_url="http://test") as client:
+        ingest = await client.post(
+            "/api/v1/ingest",
+            json={
+                "source_key": "sse_stream.md",
+                "title": "SSE Streaming",
+                "content": (
+                    "# Streaming\n"
+                    "Pure ASGI middleware flushes Server-Sent Events without buffering."
+                ),
+            },
+        )
+        assert ingest.status_code == 201
+        doc_id = ingest.json()["document_id"]
+
+        async with client.stream(
+            "POST",
+            "/api/v1/query/stream",
+            json={"question": "Why use pure ASGI middleware for SSE?", "mode": "hybrid"},
+            headers={"X-Request-Id": "sse-req-1"},
+        ) as resp:
+            assert resp.status_code == 200
+            assert resp.headers["content-type"].startswith("text/event-stream")
+            assert resp.headers["x-request-id"] == "sse-req-1"
+            assert resp.headers["cache-control"] == "no-cache"
+            assert resp.headers["x-accel-buffering"] == "no"
+            body = (await resp.aread()).decode("utf-8")
+
+        assert "event: retrieval" in body
+        assert "event: delta" in body
+        assert "event: done" in body
+        assert "sse_stream.md" in body
+
+        storage = test_app.state.container.storage
+        assert await storage.get_text("documents/sse_stream.md") is not None
+
+        deleted = await client.delete(f"/api/v1/documents/{doc_id}")
+        assert deleted.status_code == 200
+        assert deleted.json()["deleted"] is True
+        assert deleted.json()["document_id"] == doc_id
+        assert await storage.get_text("documents/sse_stream.md") is None
+
+        missing_delete = await client.delete(f"/api/v1/documents/{doc_id}")
+        assert missing_delete.status_code == 404
+
+        assert (await client.get(f"/api/v1/chunks/{doc_id}:c0")).status_code == 404

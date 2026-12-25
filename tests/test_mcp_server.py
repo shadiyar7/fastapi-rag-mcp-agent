@@ -45,3 +45,27 @@ async def test_mcp_toolkit_executes_search_chunk_and_status(app_container: AppCo
     status_res = await toolkit.ingest_status(document_id=ingested.document_id)
     assert status_res["total_documents"] == 1
     assert status_res["documents"][0]["source_key"] == "mcp_doc.md"
+
+
+async def test_mcp_server_call_tool_executes_through_protocol(app_container: AppContainer) -> None:
+    await app_container.ingestion.ingest(
+        IngestDocumentRequest(
+            source_key="protocol_doc.md",
+            title="MCP Call Tool",
+            content="# Protocol\nValidate real MCPServer.call_tool dispatch for search_docs.",
+        )
+    )
+    toolkit = RagMcpToolkit(
+        repository=app_container.repository,
+        embedder=app_container.embedder,
+    )
+    server = build_mcp_server(toolkit)
+
+    search_result = await server.call_tool(
+        "search_docs",
+        {"query": "MCPServer call_tool dispatch", "top_k": 3, "mode": "hybrid"},
+    )
+    assert "protocol_doc.md" in str(search_result)
+
+    status_result = await server.call_tool("ingest_status", {})
+    assert "protocol_doc.md" in str(status_result)
