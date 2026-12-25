@@ -3,12 +3,101 @@
 from __future__ import annotations
 
 import json
+import re
 
 import asyncpg
 
 from app.retrieval.repository import ChunkWriteRecord
 from app.retrieval.rrf import fuse_rrf, rerank_hits
 from app.schemas import ChunkDetailResponse, DocumentStatusItem, SearchHit, SearchMode
+
+_FTS_TOKEN_RE = re.compile(r"[a-z0-9_]+")
+_FTS_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "from",
+        "into",
+        "when",
+        "where",
+        "why",
+        "which",
+        "who",
+        "what",
+        "how",
+        "does",
+        "did",
+        "do",
+        "should",
+        "would",
+        "could",
+        "can",
+        "will",
+        "are",
+        "is",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "have",
+        "has",
+        "had",
+        "in",
+        "on",
+        "to",
+        "of",
+        "a",
+        "an",
+        "by",
+        "or",
+        "as",
+        "at",
+        "it",
+        "its",
+        "not",
+        "about",
+        "between",
+        "after",
+        "before",
+        "over",
+        "under",
+        "than",
+        "then",
+        "also",
+        "more",
+        "most",
+        "some",
+        "such",
+        "our",
+        "your",
+        "their",
+    }
+)
+
+
+def build_fts_tsquery(query: str, *, max_terms: int = 12) -> str:
+    """Build a relaxed OR ``tsquery`` expression from free-text queries.
+
+    PostgreSQL's ``websearch_to_tsquery`` uses strict AND semantics across all
+    tokens, which crushes recall on paraphrased natural-language questions.
+    Joining sanitized, deduplicated content terms with ``|`` restores recall
+    while ``ts_rank_cd(..., 32)`` rewards documents matching more terms densely.
+    """
+    seen: set[str] = set()
+    terms: list[str] = []
+    for token in _FTS_TOKEN_RE.findall(query.lower()):
+        if len(token) <= 1 or token in _FTS_STOPWORDS or token in seen:
+            continue
+        seen.add(token)
+        terms.append(token)
+        if len(terms) >= max_terms:
+            break
+    return " | ".join(terms)
 
 
 def _format_vector(values: list[float]) -> str:
@@ -219,22 +308,34 @@ class PgVectorRepository:
             token_count=int(row["token_count"]),
         )
 
+    async def delete_document(self, document_id: str) -> DocumentStatusItem | None:
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "DELETE FROM documents WHERE document_id = $1 RETURNING *",
+                document_id,
+            )
+        return self._row_to_status(row) if row is not None else None
+
     async def _search_bm25(
         self, conn: asyncpg.Connection, query: str, limit: int
     ) -> list[SearchHit]:
+        tsquery = build_fts_tsquery(query)
+        if not tsquery:
+            return []
         rows = await conn.fetch(
             """
             SELECT
                 c.chunk_id, c.document_id, d.source_key, d.title,
                 c.section_heading, c.chunk_index, c.content,
-                ts_rank_cd(c.search_tsv, websearch_to_tsquery('english', $1)) AS rank_score
+                ts_rank_cd(c.search_tsv, to_tsquery('english', $1), 32) AS rank_score
             FROM document_chunks c
             JOIN documents d ON d.document_id = c.document_id
-            WHERE c.search_tsv @@ websearch_to_tsquery('english', $1)
+            WHERE c.search_tsv @@ to_tsquery('english', $1)
             ORDER BY rank_score DESC
             LIMIT $2
             """,
-            query,
+            tsquery,
             limit,
         )
         return [

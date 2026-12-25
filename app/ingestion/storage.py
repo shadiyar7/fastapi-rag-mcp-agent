@@ -21,6 +21,10 @@ class ObjectStorage(Protocol):
         """Retrieve stored UTF-8 text or ``None`` if absent."""
         ...
 
+    async def delete_object(self, key: str) -> bool:
+        """Delete an object by key. Return ``True`` if an object was removed."""
+        ...
+
     async def is_healthy(self) -> bool:
         """Check object storage reachability."""
         ...
@@ -41,6 +45,9 @@ class InMemoryObjectStorage:
 
     async def get_text(self, key: str) -> str | None:
         return self._objects.get(key)
+
+    async def delete_object(self, key: str) -> bool:
+        return self._objects.pop(key, None) is not None
 
     async def is_healthy(self) -> bool:
         return True
@@ -101,6 +108,16 @@ class S3ObjectStorage:
         except Exception:
             return None
 
+    def _delete_sync(self, key: str) -> bool:
+        self._ensure_bucket_sync()
+        client = self._get_client()
+        try:
+            client.head_object(Bucket=self._bucket, Key=key)
+        except Exception:
+            return False
+        client.delete_object(Bucket=self._bucket, Key=key)
+        return True
+
     def _healthy_sync(self) -> bool:
         try:
             self._get_client().list_buckets()
@@ -113,6 +130,9 @@ class S3ObjectStorage:
 
     async def get_text(self, key: str) -> str | None:
         return await asyncio.to_thread(self._get_sync, key)
+
+    async def delete_object(self, key: str) -> bool:
+        return await asyncio.to_thread(self._delete_sync, key)
 
     async def is_healthy(self) -> bool:
         return await asyncio.to_thread(self._healthy_sync)

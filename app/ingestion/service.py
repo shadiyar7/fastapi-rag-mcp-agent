@@ -10,7 +10,7 @@ from app.ingestion.chunker import chunk_markdown
 from app.ingestion.storage import ObjectStorage
 from app.providers.embeddings import EmbeddingProvider
 from app.retrieval.repository import ChunkWriteRecord, RetrievalRepository
-from app.schemas import IngestDocumentRequest, IngestDocumentResponse
+from app.schemas import DocumentStatusItem, IngestDocumentRequest, IngestDocumentResponse
 
 
 def compute_content_sha256(content: str) -> str:
@@ -94,3 +94,12 @@ class IngestionService:
             status=saved.status,
             deduplicated=False,
         )
+
+    async def delete_document(self, document_id: str) -> DocumentStatusItem | None:
+        """Delete a document and its indexed chunks, then remove its raw S3 object."""
+        deleted = await self._repo.delete_document(document_id)
+        if deleted is None:
+            return None
+        object_key = f"documents/{deleted.source_key.lstrip('/')}"
+        await self._storage.delete_object(object_key)
+        return deleted

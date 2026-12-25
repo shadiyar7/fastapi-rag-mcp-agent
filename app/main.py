@@ -204,6 +204,24 @@ def create_app(
             documents=docs,
         )
 
+    @app.delete("/api/v1/documents/{document_id}", tags=["Ingestion"])
+    async def delete_document(
+        document_id: str,
+        container: AppContainer = Depends(get_container),  # noqa: B008
+    ) -> dict[str, object]:
+        deleted = await container.ingestion.delete_document(document_id)
+        if deleted is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Document '{document_id}' not found",
+            )
+        return {
+            "deleted": True,
+            "document_id": deleted.document_id,
+            "source_key": deleted.source_key,
+            "s3_uri": deleted.s3_uri,
+        }
+
     @app.post("/api/v1/search", response_model=SearchResponse, tags=["Retrieval"])
     async def search_documents(
         payload: SearchRequest,

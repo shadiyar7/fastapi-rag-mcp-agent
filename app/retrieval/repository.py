@@ -61,6 +61,10 @@ class RetrievalRepository(Protocol):
         """Fetch full chunk details including document metadata and S3 URI."""
         ...
 
+    async def delete_document(self, document_id: str) -> DocumentStatusItem | None:
+        """Delete a document and all of its chunks, returning the removed metadata."""
+        ...
+
     async def search(
         self,
         query: str,

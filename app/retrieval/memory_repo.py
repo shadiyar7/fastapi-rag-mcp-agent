@@ -165,6 +165,16 @@ class InMemoryRetrievalRepository:
             token_count=c.token_count,
         )
 
+    async def delete_document(self, document_id: str) -> DocumentStatusItem | None:
+        removed = self._docs_by_id.pop(document_id, None)
+        if removed is None:
+            return None
+        self._id_by_source.pop(removed.source_key, None)
+        stale_ids = [cid for cid, c in self._chunks.items() if c.document_id == document_id]
+        for cid in stale_ids:
+            del self._chunks[cid]
+        return removed
+
     def _search_bm25(self, query: str, limit: int) -> list[SearchHit]:
         chunks = list(self._chunks.values())
         if not chunks:
