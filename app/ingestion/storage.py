@@ -49,7 +49,7 @@ class InMemoryObjectStorage:
 class S3ObjectStorage:
     """Lazy boto3 client compatible with AWS S3 and local MinIO containers."""
 
-    backend_name = "s3-minio"
+    backend_name = "s3"
 
     def __init__(self, settings: Settings) -> None:
         self._endpoint_url = settings.s3_endpoint_url or None
