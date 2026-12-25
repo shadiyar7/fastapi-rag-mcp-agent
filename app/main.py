@@ -8,14 +8,14 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.config import Settings, get_settings
 from app.ingestion.service import IngestionService
 from app.ingestion.storage import InMemoryObjectStorage, ObjectStorage, S3ObjectStorage
 from app.middleware import ApiKeyAuthMiddleware, CorrelationIdMiddleware
 from app.providers.embeddings import EmbeddingProvider, get_embedding_provider
-from app.providers.llm import RAGLLMClient, get_llm_client
+from app.providers.llm import RAGLLMClient, format_sse_event, get_llm_client
 from app.retrieval.memory_repo import InMemoryRetrievalRepository
 from app.retrieval.pgvector_repo import PgVectorRepository
 from app.retrieval.repository import RetrievalRepository
@@ -279,6 +279,42 @@ def create_app(
             hits=hits,
             mode=payload.mode,
             retrieval_latency_ms=retrieval_ms,
+        )
+
+    @app.post("/api/v1/query/stream", tags=["RAG"])
+    async def query_rag_stream(
+        payload: RagQueryRequest,
+        container: AppContainer = Depends(get_container),  # noqa: B008
+    ) -> StreamingResponse:
+        started = time.perf_counter()
+        embedding = container.embedder.embed(payload.question)
+        hits = await container.repository.search(
+            payload.question,
+            embedding,
+            top_k=payload.top_k,
+            mode=payload.mode,
+        )
+        retrieval_ms = round((time.perf_counter() - started) * 1000, 3)
+
+        async def event_generator() -> AsyncIterator[str]:
+            async for item in container.llm.stream_synthesize(
+                question=payload.question,
+                hits=hits,
+                mode=payload.mode,
+                retrieval_latency_ms=retrieval_ms,
+            ):
+                event_name = str(item["event"])
+                event_data = item["data"]
+                assert isinstance(event_data, dict)
+                yield format_sse_event(event_name, event_data)
+
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
         )
 
     return app

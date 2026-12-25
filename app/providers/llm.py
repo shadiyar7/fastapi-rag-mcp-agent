@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
+from collections.abc import AsyncIterator
 from typing import Any, Protocol
 
 from app.config import Settings
@@ -12,6 +14,41 @@ from app.schemas import Citation, RagQueryResponse, SearchHit, SearchMode
 
 _WORD_RE = re.compile(r"[a-z0-9_]+")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+_STREAM_TOKEN_RE = re.compile(r"\S+\s*")
+
+
+def format_sse_event(event: str, data: dict[str, object]) -> str:
+    """Format a single Server-Sent Event frame."""
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _emit_stream_events(response: RagQueryResponse) -> AsyncIterator[dict[str, object]]:
+    """Yield ``retrieval``, token-by-token ``delta``, and final ``done`` events."""
+
+    async def _gen() -> AsyncIterator[dict[str, object]]:
+        yield {
+            "event": "retrieval",
+            "data": {
+                "mode": response.mode,
+                "retrieval_latency_ms": response.retrieval_latency_ms,
+                "citations": [c.model_dump() for c in response.citations],
+            },
+        }
+        tokens = _STREAM_TOKEN_RE.findall(response.answer)
+        for token in tokens:
+            yield {"event": "delta", "data": {"text": token}}
+            await asyncio.sleep(0)
+        yield {
+            "event": "done",
+            "data": {
+                "grounded": response.grounded,
+                "provider": response.provider,
+                "retrieval_latency_ms": response.retrieval_latency_ms,
+                "generation_latency_ms": response.generation_latency_ms,
+            },
+        }
+
+    return _gen()
 
 
 class RAGLLMClient(Protocol):
@@ -27,6 +64,16 @@ class RAGLLMClient(Protocol):
         retrieval_latency_ms: float,
     ) -> RagQueryResponse:
         """Generate a grounded answer with verifiable chunk citations."""
+        ...
+
+    def stream_synthesize(
+        self,
+        question: str,
+        hits: list[SearchHit],
+        mode: SearchMode,
+        retrieval_latency_ms: float,
+    ) -> AsyncIterator[dict[str, object]]:
+        """Stream retrieval citations, token deltas, and final grounding metadata."""
         ...
 
 
@@ -101,6 +148,17 @@ class MockRAGLLMClient:
             retrieval_latency_ms=retrieval_latency_ms,
             generation_latency_ms=elapsed,
         )
+
+    async def stream_synthesize(
+        self,
+        question: str,
+        hits: list[SearchHit],
+        mode: SearchMode,
+        retrieval_latency_ms: float,
+    ) -> AsyncIterator[dict[str, object]]:
+        response = self.synthesize(question, hits, mode, retrieval_latency_ms)
+        async for event in _emit_stream_events(response):
+            yield event
 
 
 class OpenAIRAGLLMClient:
@@ -199,6 +257,24 @@ class OpenAIRAGLLMClient:
             retrieval_latency_ms=retrieval_latency_ms,
             generation_latency_ms=elapsed,
         )
+
+    async def stream_synthesize(
+        self,
+        question: str,
+        hits: list[SearchHit],
+        mode: SearchMode,
+        retrieval_latency_ms: float,
+    ) -> AsyncIterator[dict[str, object]]:
+        """Run structured JSON grounding in a worker thread, then stream verified events."""
+        response = await asyncio.to_thread(
+            self.synthesize,
+            question,
+            hits,
+            mode,
+            retrieval_latency_ms,
+        )
+        async for event in _emit_stream_events(response):
+            yield event
 
 
 def get_llm_client(settings: Settings) -> RAGLLMClient:
